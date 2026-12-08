@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Late Log QR Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 480px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+    #reader {
+      width: 100%;
+      min-height: 240px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      background: #f9fafb;
+    }
+    button, input[type="text"] {
+      width: 100%;
+      font-size: 18px;
+      padding: 12px;
+      box-sizing: border-box;
+      margin-bottom: 10px;
+      border-radius: 6px;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid #2563eb;
+      background: #2563eb;
+      color: #ffffff;
+    }
+    button.secondary {
+      background: #f3f4f6;
+      color: #111827;
+      border-color: #d1d5db;
+    }
+    input[type="text"] {
+      border: 1px solid #9ca3af;
+    }
+    #status {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 8px;
+      background: #f3f4f6;
+      white-space: pre-line;
+      font-size: 16px;
+    }
+  </style>
+</head>
+<body>
+  <h2>Student Late Log Scanner</h2>
+
+  <div id="reader"></div>
+  <button id="startBtn" type="button">Start Camera</button>
+  <button id="stopBtn" class="secondary" type="button">Stop Camera</button>
+
+  <form id="manualForm">
+    <input id="manualInput" type="text" placeholder="Type or paste Student ID" />
+    <button class="secondary" type="submit">Log ID Manually</button>
+  </form>
+
+  <div id="status">Tap "Start Camera" to begin scanning QR codes.</div>
+
+  <script>
+    const APPS_SCRIPT_URL = 'https://script.google.com/a/macros/schools.nyc.gov/s/AKfycbxZMEiANnXAgvKe2NRtf_Gog0T5CmOcX2LQQCMspDnG92XQvlGmD9qiyK84S3W2VZRf/exec';
+
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const manualForm = document.getElementById('manualForm');
+    const manualInput = document.getElementById('manualInput');
+    const statusBox = document.getElementById('status');
+
+    let qrScanner = null;
+    let isRunning = false;
+    let lastCode = '';
+    let lastScanTime = 0;
+
+    function sendScanToSheet(rawCode) {
+      const code = String(rawCode || '').trim();
+      if (!code) return;
+
+      const now = Date.now();
+      if (code === lastCode && now - lastScanTime < 3000) {
+        return;
+      }
+      lastCode = code;
+      lastScanTime = now;
+
+      statusBox.textContent = 'Logging Student ID ' + code + '...';
+
+      fetch(APPS_SCRIPT_URL + '?id=' + encodeURIComponent(code), { mode: 'no-cors' })
+        .then(function () {
+          statusBox.textContent = 'Sent ID ' + code + ' to late log.\nCheck Scan Logs in your sheet.';
+          manualInput.value = '';
+        })
+        .catch(function (err) {
+          statusBox.textContent = 'Error sending ID ' + code + ': ' + (err && err.message ? err.message : String(err));
+        });
+    }
+
+    function startCamera() {
+      if (!window.Html5Qrcode) {
+        statusBox.textContent = 'Scanner library failed to load.';
+        return;
+      }
+      if (isRunning) return;
+
+      if (!qrScanner) {
+        qrScanner = new Html5Qrcode('reader');
+      }
+
+      statusBox.textContent = 'Requesting camera access...';
+      qrScanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        function (decodedText) {
+          sendScanToSheet(decodedText);
+        },
+        function () {}
+      ).then(function () {
+        isRunning = true;
+        statusBox.textContent = 'Camera active. Point at a student QR code.';
+      }).catch(function (err) {
+        isRunning = false;
+        statusBox.textContent = 'Camera error: ' + (err && err.message ? err.message : String(err));
+      });
+    }
+
+    function stopCamera() {
+      if (!qrScanner || !isRunning) return;
+      qrScanner.stop().then(function () {
+        isRunning = false;
+        statusBox.textContent = 'Camera stopped.';
+      }).catch(function () {
+        isRunning = false;
+      });
+    }
+
+    startBtn.addEventListener('click', startCamera);
+    stopBtn.addEventListener('click', stopCamera);
+
+    manualForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      sendScanToSheet(manualInput.value);
+    });
+  </script>
+</body>
+</html>
