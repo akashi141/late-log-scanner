@@ -3,151 +3,450 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Student Late Log QR Scanner</title>
+  <title>Late Log Scanner</title>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      max-width: 480px;
-      margin: 24px auto;
-      padding: 0 16px;
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #4b5563;
+      --border: #d1d5db;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --secondary: #e5e7eb;
+      --secondary-hover: #d1d5db;
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+      --err-bg: #fef2f2;
+      --err-text: #991b1b;
+      --info-bg: #eff6ff;
+      --info-text: #1e3a8a;
     }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .container {
+      max-width: 540px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+    }
+
+    .subtitle {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: var(--secondary);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--secondary-hover);
+    }
+
     #reader {
       width: 100%;
       min-height: 240px;
-      border: 1px solid #d1d5db;
-      border-radius: 8px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
       overflow: hidden;
-      margin-bottom: 12px;
-      background: #f9fafb;
+      background: #0f172a;
+      margin-bottom: 14px;
     }
-    button, input[type="text"] {
-      width: 100%;
-      font-size: 18px;
-      padding: 12px;
-      box-sizing: border-box;
-      margin-bottom: 10px;
-      border-radius: 6px;
-    }
-    button {
-      cursor: pointer;
-      border: 1px solid #2563eb;
-      background: #2563eb;
-      color: #ffffff;
-    }
-    button.secondary {
-      background: #f3f4f6;
-      color: #111827;
-      border-color: #d1d5db;
-    }
-    input[type="text"] {
-      border: 1px solid #9ca3af;
-    }
+
     #status {
-      margin-top: 12px;
-      padding: 14px;
+      padding: 12px 14px;
       border-radius: 8px;
-      background: #f3f4f6;
-      white-space: pre-line;
-      font-size: 16px;
+      font-size: 0.92rem;
+      line-height: 1.4;
+      margin-bottom: 18px;
+      background: var(--info-bg);
+      color: var(--info-text);
+      word-break: break-word;
+    }
+
+    #status.ok {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+    }
+
+    #status.err {
+      background: var(--err-bg);
+      color: var(--err-text);
+    }
+
+    .manual-box {
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 0.92rem;
+      margin-bottom: 8px;
+    }
+
+    .manual-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 12px;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .recent-wrap {
+      margin-top: 18px;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+
+    .recent-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font-size: 0.88rem;
+    }
+
+    li {
+      padding: 6px 0;
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .sheet-link {
+      display: inline-block;
+      margin-top: 14px;
+      font-size: 0.88rem;
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    .sheet-link:hover {
+      text-decoration: underline;
     }
   </style>
 </head>
 <body>
-  <h2>Student Late Log Scanner</h2>
+  <div class="container">
+    <h1>Late Log Scanner</h1>
+    <p class="subtitle">Scan a student QR code or enter a Student ID manually to log tardies.</p>
 
-  <div id="reader"></div>
-  <button id="startBtn" type="button">Start Camera</button>
-  <button id="stopBtn" class="secondary" type="button">Stop Camera</button>
+    <div class="controls">
+      <button id="startBtn" class="btn-primary" type="button">Start Camera</button>
+      <button id="stopBtn" class="btn-secondary" type="button" disabled>Stop Camera</button>
+    </div>
 
-  <form id="manualForm">
-    <input id="manualInput" type="text" placeholder="Type or paste Student ID" />
-    <button class="secondary" type="submit">Log ID Manually</button>
-  </form>
+    <div id="reader"></div>
 
-  <div id="status">Tap "Start Camera" to begin scanning QR codes.</div>
+    <div id="status" role="status">Ready. Click Start Camera or enter a Student ID below.</div>
+
+    <div class="manual-box">
+      <form id="manualForm">
+        <label for="manualInput">Type or paste Student ID</label>
+        <div class="manual-row">
+          <input
+            id="manualInput"
+            name="manualInput"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="Enter Student ID"
+          />
+          <button id="manualBtn" class="btn-primary" type="submit">Log ID Manually</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="recent-wrap">
+      <div class="recent-title">Recent Submissions (This Session)</div>
+      <ul id="recentList"></ul>
+      <a
+        class="sheet-link"
+        href="https://docs.google.com/spreadsheets/d/1RT0cv_8onUgC8YhnV04FSfl2jGN75sDn2eKXbwOK1FU/edit?gid=817901081#gid=817901081"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Open Target Spreadsheet (gid=817901081)
+      </a>
+    </div>
+  </div>
 
   <script>
-    const APPS_SCRIPT_URL = 'https://script.google.com/a/macros/schools.nyc.gov/s/AKfycbxZMEiANnXAgvKe2NRtf_Gog0T5CmOcX2LQQCMspDnG92XQvlGmD9qiyK84S3W2VZRf/exec';
+    const WEB_APP_URL =
+      "https://script.google.com/a/macros/schools.nyc.gov/s/AKfycbxZMEiANnXAgvKe2NRtf_Gog0T5CmOcX2LQQCMspDnG92XQvlGmD9qiyK84S3W2VZRf/exec";
+    const COOLDOWN_MS = 3000;
 
-    const startBtn = document.getElementById('startBtn');
-    const stopBtn = document.getElementById('stopBtn');
-    const manualForm = document.getElementById('manualForm');
-    const manualInput = document.getElementById('manualInput');
-    const statusBox = document.getElementById('status');
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const statusEl = document.getElementById("status");
+    const manualForm = document.getElementById("manualForm");
+    const manualInput = document.getElementById("manualInput");
+    const manualBtn = document.getElementById("manualBtn");
+    const recentList = document.getElementById("recentList");
 
-    let qrScanner = null;
-    let isRunning = false;
-    let lastCode = '';
+    let html5QrCode = null;
+    let isCameraRunning = false;
+    let isLogging = false;
+    let lastCode = "";
     let lastScanTime = 0;
 
-    function sendScanToSheet(rawCode) {
-      const code = String(rawCode || '').trim();
-      if (!code) return;
+    function setStatus(message, type = "info") {
+      statusEl.textContent = message;
+      statusEl.className = type;
+    }
+
+    function normalizeId(raw) {
+      return String(raw || "").replace(/\s+/g, " ").trim();
+    }
+
+    function addRecentItem(studentId, source) {
+      const li = document.createElement("li");
+      const timeLabel = new Date().toLocaleTimeString();
+      li.innerHTML = `<span><strong>${escapeHtml(studentId)}</strong> (${escapeHtml(source)})</span><span>${escapeHtml(timeLabel)}</span>`;
+      recentList.prepend(li);
+      while (recentList.children.length > 8) {
+        recentList.removeChild(recentList.lastChild);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[ch]));
+    }
+
+    async function sendToBackend(studentId, source) {
+      const url = new URL(WEB_APP_URL);
+      url.searchParams.set("id", studentId);
+      url.searchParams.set("source", source);
+      url.searchParams.set("t", String(Date.now()));
+
+      // First try reading JSON if CORS/session allows; fall back to no-cors so opaque requests still transmit
+      try {
+        const res = await fetch(url.toString(), {
+          method: "GET",
+          credentials: "include",
+          mode: "cors"
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok === false) {
+            throw new Error(data.error || "Backend returned an error");
+          }
+          return { mode: "cors", data };
+        }
+        throw new Error(`HTTP ${res.status}`);
+      } catch (_) {
+        await fetch(url.toString(), {
+          method: "GET",
+          credentials: "include",
+          mode: "no-cors"
+        });
+        return { mode: "no-cors" };
+      }
+    }
+
+    async function recordScan(rawCode, source = "camera") {
+      const studentId = normalizeId(rawCode);
+      if (!studentId) {
+        setStatus("Scanned or entered code was empty.", "err");
+        return;
+      }
 
       const now = Date.now();
-      if (code === lastCode && now - lastScanTime < 3000) {
+      if (source === "camera" && studentId === lastCode && now - lastScanTime < COOLDOWN_MS) {
         return;
       }
-      lastCode = code;
-      lastScanTime = now;
 
-      statusBox.textContent = 'Logging Student ID ' + code + '...';
-
-      fetch(APPS_SCRIPT_URL + '?id=' + encodeURIComponent(code), { mode: 'no-cors' })
-        .then(function () {
-          statusBox.textContent = 'Sent ID ' + code + ' to late log.\nCheck Scan Logs in your sheet.';
-          manualInput.value = '';
-        })
-        .catch(function (err) {
-          statusBox.textContent = 'Error sending ID ' + code + ': ' + (err && err.message ? err.message : String(err));
-        });
-    }
-
-    function startCamera() {
-      if (!window.Html5Qrcode) {
-        statusBox.textContent = 'Scanner library failed to load.';
+      if (isLogging) {
         return;
       }
-      if (isRunning) return;
 
-      if (!qrScanner) {
-        qrScanner = new Html5Qrcode('reader');
+      isLogging = true;
+      manualBtn.disabled = true;
+
+      if (source === "camera") {
+        lastCode = studentId;
+        lastScanTime = now;
       }
 
-      statusBox.textContent = 'Requesting camera access...';
-      qrScanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        function (decodedText) {
-          sendScanToSheet(decodedText);
-        },
-        function () {}
-      ).then(function () {
-        isRunning = true;
-        statusBox.textContent = 'Camera active. Point at a student QR code.';
-      }).catch(function (err) {
-        isRunning = false;
-        statusBox.textContent = 'Camera error: ' + (err && err.message ? err.message : String(err));
-      });
+      setStatus(`Recording Student ID ${studentId} (${source})...`, "info");
+
+      try {
+        const result = await sendToBackend(studentId, source);
+        addRecentItem(studentId, source);
+
+        if (result.mode === "cors" && result.data) {
+          setStatus(`Logged Student ID ${studentId} to Scan Logs.`, "ok");
+        } else {
+          setStatus(
+            `Sent Student ID ${studentId} (${source}). Check the target sheet tab to confirm row arrival.`,
+            "ok"
+          );
+        }
+      } catch (err) {
+        setStatus(
+          `Failed to log Student ID ${studentId}: ${err && err.message ? err.message : err}`,
+          "err"
+        );
+      } finally {
+        isLogging = false;
+        manualBtn.disabled = false;
+      }
     }
 
-    function stopCamera() {
-      if (!qrScanner || !isRunning) return;
-      qrScanner.stop().then(function () {
-        isRunning = false;
-        statusBox.textContent = 'Camera stopped.';
-      }).catch(function () {
-        isRunning = false;
-      });
+    async function startCamera() {
+      if (isCameraRunning) return;
+
+      if (typeof Html5Qrcode === "undefined") {
+        setStatus("QR scanner library failed to load. You can still enter a Student ID below.", "err");
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setStatus(
+          "Camera unavailable (getUserMedia not supported in this browser/context). You can still enter a Student ID below.",
+          "err"
+        );
+        return;
+      }
+
+      try {
+        startBtn.disabled = true;
+        setStatus("Requesting camera access...", "info");
+
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode("reader");
+        }
+
+        await html5QrCode.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            recordScan(decodedText, "camera");
+          },
+          () => {
+            // Frame scan miss; keep scanning
+          }
+        );
+
+        isCameraRunning = true;
+        stopBtn.disabled = false;
+        setStatus("Camera active. Point at a student QR code.", "info");
+      } catch (err) {
+        isCameraRunning = false;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        const errName = err && err.name ? `${err.name}: ` : "";
+        const errMsg = err && err.message ? err.message : String(err);
+        setStatus(
+          `Camera unavailable (Error getting userMedia, error = ${errName}${errMsg}). You can still enter a Student ID below.`,
+          "err"
+        );
+      }
     }
 
-    startBtn.addEventListener('click', startCamera);
-    stopBtn.addEventListener('click', stopCamera);
+    async function stopCamera() {
+      if (!html5QrCode || !isCameraRunning) return;
+      try {
+        await html5QrCode.stop();
+      } catch (_) {
+        // Ignore stop errors if already stopped
+      } finally {
+        isCameraRunning = false;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        setStatus("Camera stopped. You can start it again or enter a Student ID below.", "info");
+      }
+    }
 
-    manualForm.addEventListener('submit', function (e) {
+    startBtn.addEventListener("click", startCamera);
+    stopBtn.addEventListener("click", stopCamera);
+
+    manualForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      sendScanToSheet(manualInput.value);
+      const id = normalizeId(manualInput.value);
+      if (!id) {
+        setStatus("Please type or paste a Student ID first.", "err");
+        manualInput.focus();
+        return;
+      }
+      await recordScan(id, "manual");
+      manualInput.value = "";
+      manualInput.focus();
     });
   </script>
 </body>
