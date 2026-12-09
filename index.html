@@ -198,7 +198,7 @@
 <body>
   <div class="container">
     <h1>Late Log Scanner</h1>
-    <p class="subtitle">Scan a student QR code or enter a Student ID manually to log tardies.</p>
+    <p class="subtitle">Scan a student QR code or enter a Student ID manually to log tardies (1-minute cooldown per student).</p>
 
     <div class="controls">
       <button id="startBtn" class="btn-primary" type="button">Start Camera</button>
@@ -243,7 +243,7 @@
   <script>
     const WEB_APP_URL =
       "https://script.google.com/a/macros/schools.nyc.gov/s/AKfycbxZMEiANnXAgvKe2NRtf_Gog0T5CmOcX2LQQCMspDnG92XQvlGmD9qiyK84S3W2VZRf/exec";
-    const COOLDOWN_MS = 3000;
+    const COOLDOWN_MS = 60 * 1000; // 1 minute per student ID
 
     const startBtn = document.getElementById("startBtn");
     const stopBtn = document.getElementById("stopBtn");
@@ -256,8 +256,7 @@
     let html5QrCode = null;
     let isCameraRunning = false;
     let isLogging = false;
-    let lastCode = "";
-    let lastScanTime = 0;
+    const recentScanTimes = new Map();
 
     function setStatus(message, type = "info") {
       statusEl.textContent = message;
@@ -268,9 +267,24 @@
       return String(raw || "").replace(/\s+/g, " ").trim();
     }
 
+    function getCooldownRemainingSeconds(studentId) {
+      const lastMs = recentScanTimes.get(studentId);
+      if (!lastMs) return 0;
+      const elapsed = Date.now() - lastMs;
+      if (elapsed >= COOLDOWN_MS) {
+        recentScanTimes.delete(studentId);
+        return 0;
+      }
+      return Math.ceil((COOLDOWN_MS - elapsed) / 1000);
+    }
+
     function addRecentItem(studentId, source) {
       const li = document.createElement("li");
-      const timeLabel = new Date().toLocaleTimeString();
+      const timeLabel = new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
       li.innerHTML = `<span><strong>${escapeHtml(studentId)}</strong> (${escapeHtml(source)})</span><span>${escapeHtml(timeLabel)}</span>`;
       recentList.prepend(li);
       while (recentList.children.length > 8) {
@@ -294,7 +308,6 @@
       url.searchParams.set("source", source);
       url.searchParams.set("t", String(Date.now()));
 
-      // First try reading JSON if CORS/session allows; fall back to no-cors so opaque requests still transmit
       try {
         const res = await fetch(url.toString(), {
           method: "GET",
@@ -326,8 +339,12 @@
         return;
       }
 
-      const now = Date.now();
-      if (source === "camera" && studentId === lastCode && now - lastScanTime < COOLDOWN_MS) {
+      const remainingSec = getCooldownRemainingSeconds(studentId);
+      if (remainingSec > 0) {
+        setStatus(
+          `Student ID ${studentId} was already logged within the last minute. Wait ${remainingSec}s before scanning again.`,
+          "info"
+        );
         return;
       }
 
@@ -337,11 +354,7 @@
 
       isLogging = true;
       manualBtn.disabled = true;
-
-      if (source === "camera") {
-        lastCode = studentId;
-        lastScanTime = now;
-      }
+      recentScanTimes.set(studentId, Date.now());
 
       setStatus(`Recording Student ID ${studentId} (${source})...`, "info");
 
@@ -358,6 +371,7 @@
           );
         }
       } catch (err) {
+        recentScanTimes.delete(studentId);
         setStatus(
           `Failed to log Student ID ${studentId}: ${err && err.message ? err.message : err}`,
           "err"
