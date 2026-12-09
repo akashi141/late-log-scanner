@@ -434,7 +434,7 @@
     }
 
     async function stopCamera() {
-      if (!html5QrCode || !isCameraRunning) return;
+      if (!html5QrCode || !isRunning) return;
       try {
         await html5QrCode.stop();
       } catch (_) {
