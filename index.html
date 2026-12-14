@@ -139,11 +139,22 @@
       padding-top: 16px;
     }
 
+    .field-group {
+      margin-bottom: 12px;
+    }
+
     label {
       display: block;
       font-weight: 600;
       font-size: 0.92rem;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
+    }
+
+    .hint {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
     }
 
     .manual-row {
@@ -210,7 +221,7 @@
 <body>
   <div class="container">
     <h1>Late Log Scanner</h1>
-    <p class="subtitle">Scan a student QR code or enter a Student ID manually to log tardies (1-minute cooldown per student).</p>
+    <p class="subtitle">Scan a QR code, enter a Student ID, or look up a student by name when they don't have their ID/QR (1-minute cooldown per student).</p>
 
     <div class="controls">
       <button id="startBtn" class="btn-primary" type="button">Start Camera</button>
@@ -220,21 +231,35 @@
 
     <div id="reader"></div>
 
-    <div id="status" role="status">Ready. Click Start Camera or enter a Student ID below.</div>
+    <div id="status" role="status">Ready. Click Start Camera, enter a Student ID, or type a student name below.</div>
 
     <div class="manual-box">
       <form id="manualForm">
-        <label for="manualInput">Type or paste Student ID</label>
-        <div class="manual-row">
+        <div class="field-group">
+          <label for="manualInput">Student ID / QR Code</label>
           <input
             id="manualInput"
             name="manualInput"
             type="text"
             inputmode="numeric"
             autocomplete="off"
-            placeholder="Enter Student ID"
+            placeholder="Scan or type Student ID"
           />
-          <button id="manualBtn" class="btn-primary" type="submit">Log ID Manually</button>
+        </div>
+
+        <div class="field-group">
+          <label for="nameInput">Student Name (if no ID / QR on hand)</label>
+          <div class="manual-row">
+            <input
+              id="nameInput"
+              name="nameInput"
+              type="text"
+              autocomplete="off"
+              placeholder="Type full or partial student name"
+            />
+            <button id="manualBtn" class="btn-primary" type="submit">Log Entry</button>
+          </div>
+          <span class="hint">Leave Student ID blank and enter a name to look up the student and record them.</span>
         </div>
       </form>
     </div>
@@ -256,7 +281,7 @@
   <script>
     const WEB_APP_URL =
       "https://script.google.com/a/macros/schools.nyc.gov/s/AKfycbxZMEiANnXAgvKe2NRtf_Gog0T5CmOcX2LQQCMspDnG92XQvlGmD9qiyK84S3W2VZRf/exec";
-    const COOLDOWN_MS = 60 * 1000; // 1 minute per student ID
+    const COOLDOWN_MS = 60 * 1000; // 1 minute per student
 
     const startBtn = document.getElementById("startBtn");
     const stopBtn = document.getElementById("stopBtn");
@@ -264,6 +289,7 @@
     const statusEl = document.getElementById("status");
     const manualForm = document.getElementById("manualForm");
     const manualInput = document.getElementById("manualInput");
+    const nameInput = document.getElementById("nameInput");
     const manualBtn = document.getElementById("manualBtn");
     const recentList = document.getElementById("recentList");
 
@@ -277,22 +303,31 @@
       statusEl.className = type;
     }
 
-    function normalizeId(raw) {
+    function normalizeText(raw) {
       return String(raw || "").replace(/\s+/g, " ").trim();
     }
 
-    function getCooldownRemainingSeconds(studentId) {
-      const lastMs = recentScanTimes.get(studentId);
+    function getCooldownRemainingSeconds(cooldownKey) {
+      const key = String(cooldownKey || "").toLowerCase();
+      const lastMs = recentScanTimes.get(key);
       if (!lastMs) return 0;
       const elapsed = Date.now() - lastMs;
       if (elapsed >= COOLDOWN_MS) {
-        recentScanTimes.delete(studentId);
+        recentScanTimes.delete(key);
         return 0;
       }
       return Math.ceil((COOLDOWN_MS - elapsed) / 1000);
     }
 
-    function addRecentItem(studentId, source, isDuplicate = false) {
+    function markCooldown(cooldownKey) {
+      recentScanTimes.set(String(cooldownKey || "").toLowerCase(), Date.now());
+    }
+
+    function clearCooldown(cooldownKey) {
+      recentScanTimes.delete(String(cooldownKey || "").toLowerCase());
+    }
+
+    function addRecentItem(label, source, isDuplicate = false) {
       const li = document.createElement("li");
       const timeLabel = new Date().toLocaleTimeString([], {
         hour: "2-digit",
@@ -300,7 +335,7 @@
         second: "2-digit"
       });
       const dupTag = isDuplicate ? ` <span class="badge-dup">[Duplicate Blocked]</span>` : "";
-      li.innerHTML = `<span><strong>${escapeHtml(studentId)}</strong> (${escapeHtml(source)})${dupTag}</span><span>${escapeHtml(timeLabel)}</span>`;
+      li.innerHTML = `<span><strong>${escapeHtml(label)}</strong> (${escapeHtml(source)})${dupTag}</span><span>${escapeHtml(timeLabel)}</span>`;
       recentList.prepend(li);
       while (recentList.children.length > 8) {
         recentList.removeChild(recentList.lastChild);
@@ -317,9 +352,15 @@
       }[ch]));
     }
 
-    async function sendToBackend(studentId, source) {
+    async function sendToBackend({ studentId = "", studentName = "", source = "camera" }) {
       const url = new URL(WEB_APP_URL);
-      url.searchParams.set("id", studentId);
+      if (studentId) {
+        url.searchParams.set("id", studentId);
+      }
+      if (studentName) {
+        url.searchParams.set("name", studentName);
+        url.searchParams.set("lookupByName", "1");
+      }
       url.searchParams.set("source", source);
       url.searchParams.set("t", String(Date.now()));
 
@@ -337,7 +378,10 @@
           return { mode: "cors", data };
         }
         throw new Error(`HTTP ${res.status}`);
-      } catch (_) {
+      } catch (err) {
+        if (err && err.message && err.message !== "Failed to fetch" && !err.message.startsWith("HTTP ")) {
+          throw err;
+        }
         await fetch(url.toString(), {
           method: "GET",
           credentials: "include",
@@ -347,10 +391,12 @@
       }
     }
 
-    async function recordScan(rawCode, source = "camera") {
-      const studentId = normalizeId(rawCode);
-      if (!studentId) {
-        setStatus("Scanned or entered code was empty.", "err");
+    async function recordScan({ rawCode = "", rawName = "", source = "camera" }) {
+      const studentId = normalizeText(rawCode);
+      const studentName = normalizeText(rawName);
+
+      if (!studentId && !studentName) {
+        setStatus("Enter or scan a Student ID, or type a student's name.", "err");
         return;
       }
 
@@ -358,38 +404,67 @@
         return;
       }
 
-      const remainingSec = getCooldownRemainingSeconds(studentId);
+      const displayLabel = studentId
+        ? studentId
+        : `Name: "${studentName}"`;
+      const cooldownKey = studentId ? `id:${studentId}` : `name:${studentName}`;
+
+      const remainingSec = getCooldownRemainingSeconds(cooldownKey);
       if (remainingSec > 0) {
         setStatus(
-          `Duplicate blocked: Student ID ${studentId} was already logged within 1 minute. Wait ${remainingSec}s before scanning again.`,
+          `Duplicate blocked: ${displayLabel} was already logged within 1 minute. Wait ${remainingSec}s before trying again.`,
           "dup"
         );
-        addRecentItem(studentId, source, true);
+        addRecentItem(displayLabel, source, true);
         return;
       }
 
       isLogging = true;
       manualBtn.disabled = true;
-      recentScanTimes.set(studentId, Date.now());
+      markCooldown(cooldownKey);
 
-      setStatus(`Recording Student ID ${studentId} (${source})...`, "info");
+      setStatus(
+        studentId
+          ? `Recording Student ID ${studentId} (${source})...`
+          : `Looking up "${studentName}" and recording scan (${source})...`,
+        "info"
+      );
 
       try {
-        const result = await sendToBackend(studentId, source);
-        addRecentItem(studentId, source, false);
+        const result = await sendToBackend({ studentId, studentName, source });
+
+        const resolvedId =
+          result.mode === "cors" && result.data && result.data.studentId
+            ? String(result.data.studentId).trim()
+            : studentId;
+        const resolvedName =
+          result.mode === "cors" && result.data && result.data.studentName
+            ? String(result.data.studentName).trim()
+            : studentName;
+
+        if (resolvedId) {
+          markCooldown(`id:${resolvedId}`);
+        }
+
+        const summaryLabel =
+          resolvedId && resolvedName
+            ? `${resolvedName} (${resolvedId})`
+            : resolvedId || `Name: "${resolvedName}"`;
+
+        addRecentItem(summaryLabel, source, false);
 
         if (result.mode === "cors" && result.data) {
-          setStatus(`Logged Student ID ${studentId} to Scan Logs.`, "ok");
+          setStatus(`Logged ${summaryLabel} to Scan Logs.`, "ok");
         } else {
           setStatus(
-            `Sent Student ID ${studentId} (${source}). Check the target sheet tab to confirm row arrival.`,
+            `Sent ${summaryLabel} (${source}). Check the target sheet tab to confirm row arrival.`,
             "ok"
           );
         }
       } catch (err) {
-        recentScanTimes.delete(studentId);
+        clearCooldown(cooldownKey);
         setStatus(
-          `Failed to log Student ID ${studentId}: ${err && err.message ? err.message : err}`,
+          `Failed to log ${displayLabel}: ${err && err.message ? err.message : err}`,
           "err"
         );
       } finally {
@@ -402,13 +477,13 @@
       if (isCameraRunning) return;
 
       if (typeof Html5Qrcode === "undefined") {
-        setStatus("QR scanner library failed to load. You can still enter a Student ID below.", "err");
+        setStatus("QR scanner library failed to load. You can still enter a Student ID or name below.", "err");
         return;
       }
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setStatus(
-          "Camera unavailable (getUserMedia not supported in this browser/context). You can still enter a Student ID below.",
+          "Camera unavailable (getUserMedia not supported in this browser/context). You can still enter a Student ID or name below.",
           "err"
         );
         return;
@@ -426,7 +501,7 @@
           { facingMode: "environment" },
           { fps: 10, qrbox: { width: 220, height: 220 } },
           (decodedText) => {
-            recordScan(decodedText, "camera");
+            recordScan({ rawCode: decodedText, source: "camera" });
           },
           () => {
             // Frame scan miss; keep scanning
@@ -443,7 +518,7 @@
         const errName = err && err.name ? `${err.name}: ` : "";
         const errMsg = err && err.message ? err.message : String(err);
         setStatus(
-          `Camera unavailable (Error getting userMedia, error = ${errName}${errMsg}). You can still enter a Student ID below.`,
+          `Camera unavailable (Error getting userMedia, error = ${errName}${errMsg}). You can still enter a Student ID or name below.`,
           "err"
         );
       }
@@ -459,7 +534,7 @@
         isCameraRunning = false;
         startBtn.disabled = false;
         stopBtn.disabled = true;
-        setStatus("Camera stopped. You can start it again or enter a Student ID below.", "info");
+        setStatus("Camera stopped. You can start it again or enter a Student ID or name below.", "info");
       }
     }
 
@@ -473,15 +548,28 @@
 
     manualForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const id = normalizeId(manualInput.value);
-      if (!id) {
-        setStatus("Please type or paste a Student ID first.", "err");
+      const id = normalizeText(manualInput.value);
+      const name = normalizeText(nameInput.value);
+
+      if (!id && !name) {
+        setStatus("Type a Student ID or a student's name first.", "err");
         manualInput.focus();
         return;
       }
-      await recordScan(id, "manual");
+
+      await recordScan({
+        rawCode: id,
+        rawName: name,
+        source: id ? "manual" : "name-lookup"
+      });
+
       manualInput.value = "";
-      manualInput.focus();
+      nameInput.value = "";
+      if (id) {
+        manualInput.focus();
+      } else {
+        nameInput.focus();
+      }
     });
   </script>
 </body>
